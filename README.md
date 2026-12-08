@@ -163,6 +163,28 @@ Both orchestrators exercise Python/Go registration, discovery and capacity, auth
 
 ## On-chain cases
 
+### Node discovery and ticket suites
+
+Run these against a Node build with fixed-query discovery sources, OpenAPI
+advertising, adaptive ticket sizing, and ticket commitment and deadline checks.
+The discovery test needs `livepeer-discovery` beside a prebuilt dispatcher or
+in its `libexec` directory. The harness builds it automatically from source.
+
+```sh
+E2E_ENV_FILE=test.local.env \
+  go test -race -count=1 -run '^TestNodeDiscoveryOpenAPI$' .
+E2E_ENV_FILE=test.local.env \
+  go test -race -count=1 -timeout 15m -run '^TestOnchainNode(SignerDiscovery|Ticket)' .
+```
+
+The on-chain suites use Node components and a disposable protocol deployment.
+They check signer filtering by recipient, fixed and metered payment batches,
+reserve exhaustion and retry, challenge refresh and expiry, and a successful
+TicketBroker receipt with the expected escrow debit and gas payer. The deadline
+case also needs snapshot and mining controls, rounds of 45 to 1000 blocks, and
+a test funder that owns the Controller. It shortens ticket validity inside a
+snapshot and restores the chain during cleanup.
+
 Paid payment, recovery, oracle, signing, and settlement tests exercise go-livepeer/Node orchestrators crossed with go-livepeer/Node signers in both wallet modes. Each job keeps one signer backend and key throughout replicas and restarts.
 
 - `same-wallet`: the registered recipient also pays redemption gas.

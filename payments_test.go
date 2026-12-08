@@ -208,6 +208,11 @@ func (j *paymentJob) obtainChallenge(t *testing.T, payerOverride ...common.Addre
 		payer = payerOverride[0]
 	}
 	status, body := httpJSON(t, http.MethodPost, j.target(), map[string]any{"prompt": "hello"}, map[string]string{"Livepeer-Payer-Address": payer.Hex()})
+	j.acceptChallenge(t, status, body)
+}
+
+func (j *paymentJob) acceptChallenge(t *testing.T, status int, body []byte) {
+	t.Helper()
 	require.Equal(t, 402, status, string(body))
 	require.NoError(t, json.Unmarshal(body, &j.challenge))
 	require.NotEmpty(t, j.challenge.PaymentParams, string(body))
@@ -473,15 +478,22 @@ func (f *paidFixture) register(t *testing.T, label, mode, unit string, proxy boo
 }
 func (f *paidFixture) job(t *testing.T, unit, mode string) *paymentJob {
 	t.Helper()
-	reg := f.register(t, fmt.Sprintf("case-%d", time.Now().UnixNano()), mode, unit, false)
-	heartbeat := heartbeatPayload{RunnerID: reg.RunnerID, RunnerURL: f.upstream.url, Mode: mode, App: liveRunnerApp, Status: "ready", Capacity: 2, PriceInfo: paidPrice(unit)}
+	return f.jobWithPrice(t, mode, paidPrice(unit))
+}
+
+func (f *paidFixture) jobWithPrice(t *testing.T, mode string, price priceInfo) *paymentJob {
+	t.Helper()
+	heartbeat := heartbeatPayload{RunnerURL: f.upstream.url, Mode: mode, App: liveRunnerApp, Metadata: fmt.Sprintf("case-%d", time.Now().UnixNano()), Capacity: 2, PriceInfo: price}
+	reg := registerRunnerHTTP(t, f.orch, heartbeat, liveRunnerSecret)
+	heartbeat.RunnerID, heartbeat.Status = reg.RunnerID, "ready"
+	heartbeat.Metadata = ""
 	registerRunnerHTTP(t, f.orch, heartbeat, reg.HeartbeatSecret)
 	stop := maintainRunner(t, f.orch, reg, heartbeat)
 	orch := f.orch
 	var once sync.Once
 	closeRunner := func() { once.Do(func() { stop(); unregisterPaidRunner(t, orch, reg.RunnerID, reg.HeartbeatSecret) }) }
 	t.Cleanup(closeRunner)
-	return &paymentJob{signer: f.signer, orch: orch, route: reg.RunnerID, mode: mode, unit: unit, app: liveRunnerApp, closeRunner: closeRunner}
+	return &paymentJob{signer: f.signer, orch: orch, route: reg.RunnerID, mode: mode, unit: price.Unit, app: liveRunnerApp, closeRunner: closeRunner}
 }
 
 func maintainRunner(t *testing.T, orch *testOrchestrator, reg heartbeatResponse, payload heartbeatPayload) func() {
@@ -898,13 +910,14 @@ func requireRejection(t *testing.T, status int, body []byte, allowed ...int) {
 	assertNoCredentials(t, body)
 }
 
-func (f *paidFixture) rejectAdmission(t *testing.T, j *paymentJob, headers map[string]string) {
+func (f *paidFixture) rejectAdmission(t *testing.T, j *paymentJob, headers map[string]string) []byte {
 	t.Helper()
 	before := f.upstream.calls.Load()
 	status, body := httpJSON(t, http.MethodPost, j.target(), nil, headers)
 	requireRejection(t, status, body, 400, 403)
 	require.Equal(t, before, f.upstream.calls.Load(), "rejected admission cannot invoke the application")
 	requireRunnerCapacity(t, requireDiscoveredRunner(t, f.orch, j.route), 2, 0, 2)
+	return body
 }
 
 func assertNoCredentials(t *testing.T, body []byte) {

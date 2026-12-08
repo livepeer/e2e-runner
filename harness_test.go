@@ -165,7 +165,7 @@ func binary(t *testing.T, backend string) string {
 			path = filepath.Join(buildRoot, spec.name)
 			targets := []string{"./cmd/" + spec.name}
 			if backend == "node" {
-				targets = append(targets, "./cmd/livepeer-orchestrator", "./cmd/livepeer-signer", "./cmd/livepeer-chain", "./cmd/livepeer-redeemer")
+				targets = append(targets, "./cmd/livepeer-orchestrator", "./cmd/livepeer-signer", "./cmd/livepeer-chain", "./cmd/livepeer-redeemer", "./cmd/livepeer-discovery")
 			}
 			value, _ := builds.LoadOrStore(backend, &buildResult{})
 			result := value.(*buildResult)
@@ -276,6 +276,9 @@ func writeStaticConfig(t *testing.T, cfg staticRunnerConfig) string {
 	var buf bytes.Buffer
 	for _, r := range cfg.Runners {
 		fmt.Fprintf(&buf, "[[Runners]]\nID = %q\nRunnerURL = %q\nApp = %q\nMetadata = %q\nMode = %q\nCapacity = %d\nProxy = %t\nHealthURL = %q\n", r.Label, r.RunnerURL, r.App, r.Metadata, r.Mode, r.Capacity, r.Proxy, r.HealthURL)
+		if r.OpenAPIURL != "" {
+			fmt.Fprintf(&buf, "OpenAPIURL = %q\n", r.OpenAPIURL)
+		}
 		fmt.Fprintf(&buf, "[Runners.PriceInfo]\nPrice = %s\nCurrency = %q\nUnit = %q\n", envPrice(r.PriceInfo), r.PriceInfo.Currency, r.PriceInfo.Unit)
 	}
 	path := filepath.Join(t.TempDir(), "runners.toml")

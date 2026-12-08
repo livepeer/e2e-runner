@@ -196,6 +196,8 @@ func componentService(name, bin string, args []string) string {
 		return "node-signer"
 	case len(args) > 0 && args[0] == "redeemer":
 		return "node-redeemer"
+	case len(args) > 0 && args[0] == "discovery":
+		return "node-discovery"
 	case strings.Contains(bin, "/node/"):
 		return "node-chain"
 	default:

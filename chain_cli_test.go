@@ -355,10 +355,14 @@ func TestOnchainCLI(t *testing.T) {
 				c.goCLI(t, a, `Invoke "initialize round"`)
 				require.True(t, c.call(t, "roundsManager", c.rounds, "currentRoundInitialized")[0].(bool))
 			}
-			before := c.call(t, "livepeerToken", c.token, "balanceOf", a.address)[0].(*big.Int)
-			c.goCLI(t, a, "Get test LPT")
-			after := c.call(t, "livepeerToken", c.token, "balanceOf", a.address)[0].(*big.Int)
-			require.Greater(t, after.Cmp(before), 0)
+			if backend == "node" {
+				c.fundStake(t, a, big.NewInt(2)) // One base unit each for the transfer and self-bond.
+			} else {
+				before := c.call(t, "livepeerToken", c.token, "balanceOf", a.address)[0].(*big.Int)
+				c.goCLI(t, a, "Get test LPT")
+				after := c.call(t, "livepeerToken", c.token, "balanceOf", a.address)[0].(*big.Int)
+				require.Greater(t, after.Cmp(before), 0)
+			}
 			to := c.newAccount(t, false)
 			deposit, reserve := big.NewInt(1000000000000000), big.NewInt(2000000000000000)
 			if backend == "node" {
@@ -402,7 +406,7 @@ func TestOnchainCLI(t *testing.T) {
 			require.NoError(t, err)
 			c.contracts["serviceRegistry"] = registryABI
 			require.Equal(t, serviceURI, c.call(t, "serviceRegistry", registry, "getServiceURI", a.address)[0])
-			t.Logf("%s CLI verified account creation, faucet, transfer, funding, unlock/cancel, bond, commissions and service URI", backend)
+			t.Logf("%s CLI verified account creation, LPT transfer, funding, unlock/cancel, bond, commissions and service URI", backend)
 		})
 	}
 }

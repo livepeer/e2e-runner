@@ -77,17 +77,18 @@ type orchestratorOptions struct {
 }
 
 type heartbeatPayload struct {
-	GPU       map[string]any `json:"gpu,omitempty"`
-	RunnerID  string         `json:"runner_id,omitempty"`
-	Proxy     bool           `json:"proxy,omitempty"`
-	RunnerURL string         `json:"runner_url"`
-	Version   string         `json:"version,omitempty"`
-	Metadata  string         `json:"metadata,omitempty"`
-	Status    string         `json:"status,omitempty"`
-	Mode      string         `json:"mode,omitempty"`
-	App       string         `json:"app"`
-	Capacity  int            `json:"capacity"`
-	PriceInfo priceInfo      `json:"price_info"`
+	GPU        map[string]any `json:"gpu,omitempty"`
+	RunnerID   string         `json:"runner_id,omitempty"`
+	Proxy      bool           `json:"proxy,omitempty"`
+	RunnerURL  string         `json:"runner_url"`
+	OpenAPIURL string         `json:"openapi_url,omitempty"`
+	Version    string         `json:"version,omitempty"`
+	Metadata   string         `json:"metadata,omitempty"`
+	Status     string         `json:"status,omitempty"`
+	Mode       string         `json:"mode,omitempty"`
+	App        string         `json:"app"`
+	Capacity   int            `json:"capacity"`
+	PriceInfo  priceInfo      `json:"price_info"`
 }
 
 type priceInfo struct {
@@ -106,12 +107,14 @@ type heartbeatResponse struct {
 }
 
 type discoveryEntry struct {
-	Address string            `json:"address"`
-	Runners []discoveryRunner `json:"runners"`
+	Address      string            `json:"address"`
+	Orchestrator string            `json:"orchestrator"`
+	Runners      []discoveryRunner `json:"runners"`
 }
 
 type discoveryRunner struct {
 	URL               string     `json:"url"`
+	OpenAPIURL        string     `json:"openapi_url"`
 	App               string     `json:"app"`
 	Version           string     `json:"version"`
 	Metadata          string     `json:"metadata"`
@@ -173,16 +176,17 @@ type staticRunnerConfig struct {
 }
 
 type staticRunnerConfigEntry struct {
-	Label     string    `json:"label"`
-	Routing   string    `json:"routing"`
-	Proxy     bool      `json:"proxy,omitempty"`
-	RunnerURL string    `json:"runner_url"`
-	App       string    `json:"app"`
-	Metadata  string    `json:"metadata,omitempty"`
-	Mode      string    `json:"mode"`
-	Capacity  int       `json:"capacity"`
-	PriceInfo priceInfo `json:"price_info"`
-	HealthURL string    `json:"health_url"`
+	Label      string    `json:"label"`
+	Routing    string    `json:"routing"`
+	Proxy      bool      `json:"proxy,omitempty"`
+	RunnerURL  string    `json:"runner_url"`
+	OpenAPIURL string    `json:"openapi_url,omitempty"`
+	App        string    `json:"app"`
+	Metadata   string    `json:"metadata,omitempty"`
+	Mode       string    `json:"mode"`
+	Capacity   int       `json:"capacity"`
+	PriceInfo  priceInfo `json:"price_info"`
+	HealthURL  string    `json:"health_url"`
 }
 
 type runnerUpstream struct {
@@ -653,7 +657,7 @@ func runLiveRunnerServerSurface(t *testing.T) {
 		}))
 		defer upstream.Close()
 
-		resp := registerRunnerHTTP(t, orch, heartbeatPayload{
+		payload := heartbeatPayload{
 			RunnerID:  "token-runner",
 			RunnerURL: upstream.URL,
 			Status:    "ready",
@@ -661,7 +665,12 @@ func runLiveRunnerServerSurface(t *testing.T) {
 			App:       liveRunnerApp,
 			Capacity:  2,
 			PriceInfo: priceInfo{Price: "10", Currency: "usd", Unit: "fixed"},
-		}, liveRunnerSecret)
+		}
+		resp := registerRunnerHTTP(t, orch, payload, liveRunnerSecret)
+		if orch.backend == "node" {
+			payload.RunnerID = resp.RunnerID
+			registerRunnerHTTP(t, orch, payload, resp.HeartbeatSecret)
+		}
 		s1 := reserveSession(t, orch, resp.RunnerID)
 		s2 := reserveSession(t, orch, resp.RunnerID)
 
@@ -819,7 +828,7 @@ func runMediaRoundTrip(t *testing.T, orch *testOrchestrator, signer *testSigner)
 	if signer != nil {
 		price.Price = "0.001"
 	}
-	registration := registerRunnerHTTP(t, orch, heartbeatPayload{
+	payload := heartbeatPayload{
 		RunnerID:  runnerID,
 		RunnerURL: upstream.URL,
 		Status:    "ready",
@@ -827,7 +836,12 @@ func runMediaRoundTrip(t *testing.T, orch *testOrchestrator, signer *testSigner)
 		App:       liveRunnerApp,
 		Capacity:  1,
 		PriceInfo: price,
-	}, liveRunnerSecret)
+	}
+	registration := registerRunnerHTTP(t, orch, payload, liveRunnerSecret)
+	if orch.backend == "node" {
+		payload.RunnerID = registration.RunnerID
+		registerRunnerHTTP(t, orch, payload, registration.HeartbeatSecret)
+	}
 	var session sessionResponse
 	if signer == nil {
 		session = reserveSession(t, orch, registration.RunnerID)
